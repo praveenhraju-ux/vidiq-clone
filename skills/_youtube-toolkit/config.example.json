@@ -1,0 +1,8 @@
+{
+  "youtube_api_key": "PASTE_YOUR_YOUTUBE_DATA_API_V3_KEY_HERE",
+  "brain_notebook": "YouTube Research Brain",
+  "my_channel": "@YourChannelHandle",
+  "competitors": ["@MrBeast", "@penguinz0"],
+  "region": "IN",
+  "dry_run": false
+}

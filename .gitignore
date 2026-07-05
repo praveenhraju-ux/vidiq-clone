@@ -1,0 +1,5 @@
+# Keep your API key private
+skills/_youtube-toolkit/config.json
+__pycache__/
+*.pyc
+youtube_dashboard.html

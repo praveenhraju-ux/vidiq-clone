@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Research Dashboard</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#181b24; --card2:#1f2330; --text:#e8eaf0; --muted:#9aa1b2;
+    --accent:#5b8def; --good:#4cae7d; --warn:#d9a13b; --bad:#cf5f5f; --line:#2a2f3d;
+    --r:12px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f5f6f9; --card:#ffffff; --card2:#eef0f5; --text:#1c2130; --muted:#5c6474; --line:#dde1ea; }
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:14px/1.5 -apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px;max-width:1200px;margin:0 auto}
+  h1{font-size:22px;margin-bottom:4px}
+  .sub{color:var(--muted);margin-bottom:20px;font-size:13px}
+  .grid{display:grid;gap:14px}
+  .cols3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .card h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px}
+  .big{font-size:26px;font-weight:700}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);gap:10px}
+  .row:last-child{border-bottom:none}
+  .row a{color:var(--text);text-decoration:none;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row a:hover{color:var(--accent)}
+  .num{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .bar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin-top:4px}
+  .bar>i{display:block;height:100%;background:var(--accent)}
+  .pill{display:inline-block;background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:3px 10px;margin:3px 4px 0 0;font-size:12px;cursor:pointer}
+  .pill:hover{border-color:var(--accent)}
+  input,button{font:inherit;color:inherit}
+  input{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%}
+  button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:600}
+  button:hover{filter:brightness(1.1)}
+  .toolbar{display:flex;gap:10px;margin-bottom:16px}
+  .err{color:var(--bad);font-size:13px;margin-top:8px}
+  .muted{color:var(--muted)}
+  .section{margin-top:18px}
+  .tagbox{max-height:160px;overflow-y:auto}
+  .skel{color:var(--muted);font-style:italic}
+</style>
+</head>
+<body>
+<h1>YouTube Research Dashboard</h1>
+<p class="sub">Live data from the YouTube Data API · generated __GENERATED_AT__ · refresh the page for fresh numbers</p>
+
+<div class="toolbar">
+  <input id="q" placeholder="Search a keyword, paste a video URL for tags, or a channel name…">
+  <button onclick="runSearch()">Search</button>
+</div>
+<div id="searchOut"></div>
+
+<div class="grid cols3 section" id="competitors"><p class="skel">Loading competitor channels…</p></div>
+
+<div class="grid cols3 section">
+  <div class="card" style="grid-column:1/-1">
+    <h2>Trending in gaming (__REGION__)</h2>
+    <div id="trending"><p class="skel">Loading…</p></div>
+  </div>
+</div>
+
+<p class="muted section" style="font-size:12px">Data: YouTube Data API v3. Free quota is 10,000 units/day — each search costs ~100 units, channel/video lookups ~1-3. Ask Claude in Cowork for SEO scores, video ideas, and NotebookLM deep research.</p>
+
+<script>
+const API_KEY = "__API_KEY__";
+let COMPETITORS = [], REGION = "IN";
+try { COMPETITORS = __COMPETITORS__; REGION = "__REGION__"; }
+catch(e){ /* raw template opened directly — run dashboard_builder.py to fill these in */ }
+const API = "https://www.googleapis.com/youtube/v3";
+
+const fmt = n => n >= 1e9 ? (n/1e9).toFixed(1)+"B" : n >= 1e6 ? (n/1e6).toFixed(1)+"M" : n >= 1e3 ? (n/1e3).toFixed(1)+"K" : String(n);
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function yt(endpoint, params){
+  const u = new URL(API + "/" + endpoint);
+  Object.entries({...params, key: API_KEY}).forEach(([k,v]) => u.searchParams.set(k,v));
+  const r = await fetch(u);
+  if(!r.ok){ const b = await r.json().catch(()=>({})); throw new Error(b.error?.message || r.status); }
+  return r.json();
+}
+
+async function loadCompetitors(){
+  const box = document.getElementById("competitors");
+  if(!API_KEY || API_KEY.startsWith("__")){ box.innerHTML = '<div class="card"><p class="err">No API key set — ask Claude to rebuild the dashboard after adding your key to config.json.</p></div>'; return; }
+  if(!COMPETITORS.length){ box.innerHTML = '<div class="card"><p class="muted">No competitors configured yet. Tell Claude: "track these channels: …" and rebuild the dashboard.</p></div>'; return; }
+  box.innerHTML = "";
+  for(const handle of COMPETITORS){
+    const card = document.createElement("div"); card.className = "card";
+    card.innerHTML = `<h2>${esc(handle)}</h2><p class="skel">Loading…</p>`;
+    box.appendChild(card);
+    try{
+      let id = handle;
+      if(!/^UC[\w-]{22}$/.test(handle)){
+        const s = await yt("search",{part:"snippet",q:handle.replace(/^@/,""),type:"channel",maxResults:1});
+        id = s.items?.[0]?.snippet?.channelId;
+        if(!id) throw new Error("channel not found");
+      }
+      const c = (await yt("channels",{part:"snippet,statistics,contentDetails",id})).items[0];
+      const pl = c.contentDetails.relatedPlaylists.uploads;
+      const recent = await yt("playlistItems",{part:"snippet",playlistId:pl,maxResults:5});
+      const vids = recent.items.map(i=>i.snippet.resourceId.videoId).join(",");
+      const stats = vids ? (await yt("videos",{part:"statistics,snippet",id:vids})).items : [];
+      const maxV = Math.max(...stats.map(v=>+v.statistics.viewCount||0), 1);
+      card.innerHTML = `
+        <h2>${esc(c.snippet.title)}</h2>
+        <div class="big">${fmt(+c.statistics.subscriberCount)} <span class="muted" style="font-size:13px;font-weight:400">subs</span></div>
+        <div class="muted" style="margin-bottom:10px">${fmt(+c.statistics.viewCount)} total views · ${c.statistics.videoCount} videos</div>
+        ${stats.map(v=>`<div class="row" style="display:block">
+          <a href="https://youtube.com/watch?v=${v.id}" target="_blank">${esc(v.snippet.title)}</a>
+          <div class="num" style="font-size:12px">${fmt(+v.statistics.viewCount)} views</div>
+          <div class="bar"><i style="width:${(+v.statistics.viewCount/maxV*100).toFixed(0)}%"></i></div>
+        </div>`).join("")}`;
+    }catch(e){ card.innerHTML += `<p class="err">${esc(String(e.message||e))}</p>`; }
+  }
+}
+
+async function loadTrending(){
+  const box = document.getElementById("trending");
+  if(!API_KEY || API_KEY.startsWith("__")){ box.innerHTML = '<p class="err">No API key.</p>'; return; }
+  try{
+    const d = await yt("videos",{part:"snippet,statistics",chart:"mostPopular",regionCode:REGION,videoCategoryId:"20",maxResults:10});
+    box.innerHTML = d.items.map(v=>`<div class="row">
+      <a href="https://youtube.com/watch?v=${v.id}" target="_blank">${esc(v.snippet.title)}</a>
+      <span class="num">${esc(v.snippet.channelTitle)} · ${fmt(+v.statistics.viewCount)}</span>
+    </div>`).join("");
+  }catch(e){ box.innerHTML = `<p class="err">${esc(String(e.message||e))}</p>`; }
+}
+
+async function runSearch(){
+  const q = document.getElementById("q").value.trim();
+  const out = document.getElementById("searchOut");
+  if(!q) return;
+  out.innerHTML = '<div class="card"><p class="skel">Searching…</p></div>';
+  try{
+    const vidMatch = q.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/);
+    if(vidMatch){
+      const v = (await yt("videos",{part:"snippet,statistics",id:vidMatch[1]})).items[0];
+      const tags = v.snippet.tags || [];
+      out.innerHTML = `<div class="card">
+        <h2>${esc(v.snippet.title)}</h2>
+        <div class="muted">${esc(v.snippet.channelTitle)} · ${fmt(+v.statistics.viewCount)} views · ${fmt(+(v.statistics.likeCount||0))} likes</div>
+        <div class="section"><strong>Tags (${tags.length})</strong> <span class="muted">— click to copy</span>
+          <div class="tagbox">${tags.length ? tags.map(t=>`<span class="pill" onclick="navigator.clipboard.writeText('${esc(t).replace(/'/g,"\\'")}')">${esc(t)}</span>`).join("") : '<p class="muted">This video has no tags.</p>'}</div>
+        </div></div>`;
+      return;
+    }
+    const s = await yt("search",{part:"snippet",q,type:"video",maxResults:8});
+    const ids = s.items.map(i=>i.id.videoId).join(",");
+    const vids = ids ? (await yt("videos",{part:"snippet,statistics",id:ids})).items : [];
+    out.innerHTML = `<div class="card"><h2>Top results: ${esc(q)}</h2>` + vids.map(v=>`<div class="row">
+      <a href="https://youtube.com/watch?v=${v.id}" target="_blank">${esc(v.snippet.title)}</a>
+      <span class="num">${esc(v.snippet.channelTitle)} · ${fmt(+v.statistics.viewCount)}</span>
+    </div>`).join("") + "</div>";
+  }catch(e){ out.innerHTML = `<div class="card"><p class="err">${esc(String(e.message||e))}</p></div>`; }
+}
+document.getElementById("q").addEventListener("keydown", e => { if(e.key==="Enter") runSearch(); });
+
+loadCompetitors(); loadTrending();
+</script>
+</body>
+</html>

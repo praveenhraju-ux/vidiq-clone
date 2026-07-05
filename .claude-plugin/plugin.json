@@ -1,0 +1,16 @@
+{
+  "name": "vidiq-clone",
+  "version": "1.0.0",
+  "description": "A vidIQ-style YouTube research toolkit: see any video's tags, score SEO, spy on competitor channels, generate data-backed video ideas, run deep research through NotebookLM (topic notebooks + a permanent YouTube Research Brain), and build a live dashboard. Bundles 5 skills and a shared Python toolkit.",
+  "author": {
+    "name": "Prajwal"
+  },
+  "keywords": [
+    "youtube",
+    "vidiq",
+    "seo",
+    "notebooklm",
+    "research",
+    "content-creation"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "vidiq-clone-marketplace",
+  "owner": {
+    "name": "Prajwal"
+  },
+  "plugins": [
+    {
+      "name": "vidiq-clone",
+      "source": "./",
+      "description": "vidIQ-style YouTube research: tags, SEO scoring, competitor spying, data-backed video ideas, NotebookLM deep research, and a live dashboard."
+    }
+  ]
+}
